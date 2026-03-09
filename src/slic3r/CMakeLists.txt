@@ -572,6 +572,12 @@ set(SLIC3R_GUI_SOURCES
     Utils/EmbossStyleManager.hpp
     Utils/Http.cpp
     Utils/Http.hpp
+    Utils/SliceInfoHttp/SliceInfoPayload.cpp
+    Utils/SliceInfoHttp/SliceInfoPayload.hpp
+    Utils/SliceInfoHttp/SliceInfoHttpSender.cpp
+    Utils/SliceInfoHttp/SliceInfoHttpSender.hpp
+    GUI/SliceInfoAdapter.cpp
+    GUI/SliceInfoAdapter.hpp
     Utils/FixModelByWin10.cpp
     Utils/FixModelByWin10.hpp
     Utils/Bonjour.cpp

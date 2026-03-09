@@ -12,6 +12,7 @@
 //#include <wx/glcanvas.h>
 #include <wx/filename.h>
 #include <wx/debug.h>
+#include <wx/textdlg.h>
 
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/log/trivial.hpp>
@@ -62,6 +63,10 @@
 #include "Widgets/WebView.hpp"
 #include "DailyTips.hpp"
 #include "FilamentMapDialog.hpp"
+#include "SliceInfoAdapter.hpp"
+#include "SliceInfoHttp/SliceInfoHttpSender.hpp"
+#include "../Utils/Http.hpp"
+#include <boost/algorithm/string.hpp>
 
 #include "DeviceCore/DevManager.h"
 
@@ -1081,6 +1086,7 @@ void MainFrame::show_option(bool show)
             m_slice_btn->Hide();
             m_print_btn->Hide();
             m_slice_option_btn->Hide();
+            if (m_send_slice_info_btn) m_send_slice_info_btn->Hide();
             m_print_option_btn->Hide();
             split_line_icon->Hide();
             expand_program_holder->Hide();
@@ -1091,6 +1097,7 @@ void MainFrame::show_option(bool show)
             m_slice_btn->Show();
             m_print_btn->Show();
             m_slice_option_btn->Show();
+            if (m_send_slice_info_btn) m_send_slice_info_btn->Show();
             m_print_option_btn->Show();
             split_line_icon->Show();
             expand_program_holder->Show();
@@ -1729,12 +1736,14 @@ wxBoxSizer* MainFrame::create_side_tools()
 
     m_slice_btn = new SideButton(slice_panel, _L("Slice plate"), "");
     m_slice_option_btn = new SideButton(slice_panel, "", "sidebutton_dropdown", 0, FromDIP(14));
+    m_send_slice_info_btn = new SideButton(slice_panel, _L("Send"), "");
     m_print_btn = new SideButton(print_panel, _L("Print plate"), "");
     m_print_option_btn = new SideButton(print_panel, "", "sidebutton_dropdown", 0, FromDIP(14));
 
     auto slice_sizer = new wxBoxSizer(wxHORIZONTAL);
     slice_sizer->Add(m_slice_option_btn, 0, wxRIGHT | wxALIGN_CENTER_VERTICAL, FromDIP(1));
     slice_sizer->Add(m_slice_btn, 0, wxLEFT | wxALIGN_CENTER_VERTICAL, FromDIP(1));
+    slice_sizer->Add(m_send_slice_info_btn, 0, wxLEFT | wxALIGN_CENTER_VERTICAL, FromDIP(5));
     slice_panel->SetSizer(slice_sizer);
 
     auto print_sizer = new wxBoxSizer(wxHORIZONTAL);
@@ -1875,6 +1884,48 @@ wxBoxSizer* MainFrame::create_side_tools()
                 }
             }
         });
+
+    m_send_slice_info_btn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
+        auto* plate = m_plater->get_partplate_list().get_curr_plate();
+        if (!plate || !plate->is_slice_result_valid() || !plate->get_slice_result())
+            return;
+        std::string url = wxGetApp().app_config->get("slice_info_http_url");
+        if (url.empty()) {
+            show_error(this, _L("Please set the URL in Preferences (slice_info_http_url)."));
+            return;
+        }
+        wxString project_name = m_plater->get_project_name();
+        if (project_name.IsEmpty() || project_name == DEFAULT_PROJECT_NAME) {
+            wxString default_val;
+            wxFileName fn(m_plater->get_project_filename());
+            if (fn.IsOk() && !fn.GetName().IsEmpty())
+                default_val = fn.GetName();
+            wxTextEntryDialog dlg(this, _L("Product name for MES import:"), _L("Product name required"), default_val);
+            if (dlg.ShowModal() != wxID_OK)
+                return;
+            project_name = dlg.GetValue().Trim();
+            if (project_name.IsEmpty()) {
+                show_error(this, _L("Product name cannot be empty."));
+                return;
+            }
+        }
+        std::string name_str = into_u8(project_name);
+        std::string encoded = Slic3r::Http::url_encode(name_str);
+        if (url.find("{project_name}") != std::string::npos || url.find("{name}") != std::string::npos) {
+            boost::replace_all(url, "{project_name}", encoded);
+            boost::replace_all(url, "{name}", encoded);
+        } else {
+            url += (url.find('?') != std::string::npos ? "&" : "?") + std::string("name=") + encoded;
+        }
+        GCodeProcessorResult* result = plate->get_slice_result();
+        Print& print = m_plater->get_partplate_list().get_current_fff_print();
+        double total_cost = print.print_statistics().total_cost;
+        auto payload = build_slice_info_payload(result, plate, total_cost, "BambuStudio");
+        SlicerInfoHttp::SliceInfoHttpSender sender;
+        sender.send(url, payload,
+            [this]() { show_info(this, _L("Slice info sent successfully.")); },
+            [this](std::string err) { show_error(this, from_u8(err)); });
+    });
 
     m_print_btn->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
@@ -2334,6 +2385,12 @@ void MainFrame::update_slice_print_status(SlicePrintEventType event, bool can_sl
     m_slice_enable = enable_slice;
     m_print_enable = enable_print;
 
+    bool enable_send_slice_info = false;
+    if (auto* plate = m_plater->get_partplate_list().get_curr_plate())
+        enable_send_slice_info = plate->is_slice_result_valid() && plate->get_slice_result();
+    if (m_send_slice_info_btn)
+        m_send_slice_info_btn->Enable(enable_send_slice_info);
+
     /*for healio*/
     if (expand_program_holder) {
         expand_program_holder->updateExpandButtonBitmap(expand_helio_id, m_print_enable?"helio_icon":"helio_icon_disable");
@@ -2370,6 +2427,7 @@ void MainFrame::on_dpi_changed(const wxRect& suggested_rect)
     m_slice_btn->Rescale();
     m_print_btn->Rescale();
     m_slice_option_btn->Rescale();
+    if (m_send_slice_info_btn) m_send_slice_info_btn->Rescale();
     m_print_option_btn->Rescale();
     expand_program_holder->msw_rescale();
 

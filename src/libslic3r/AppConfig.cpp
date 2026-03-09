@@ -277,6 +277,9 @@ void AppConfig::set_defaults()
     if (get("internal_developer_mode").empty())
         set_bool("internal_developer_mode", false);
 
+    if (get("slice_info_http_url").empty())
+        set("slice_info_http_url", "http://localhost/api/slicerimport/createProduct");
+
     // BBS
     if (get("preset_folder").empty())
         set("preset_folder", "");

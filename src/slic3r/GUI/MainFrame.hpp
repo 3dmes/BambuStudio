@@ -398,6 +398,7 @@ public:
     mutable int m_slice_select{ eSliceAll };
     SideButton* m_slice_btn{ nullptr };
     SideButton* m_slice_option_btn{ nullptr };
+    SideButton* m_send_slice_info_btn{ nullptr };
     SideButton* m_print_btn{ nullptr };
     SideButton* m_print_option_btn{ nullptr };
 

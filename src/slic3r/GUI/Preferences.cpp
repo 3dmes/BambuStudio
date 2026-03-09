@@ -1606,6 +1606,27 @@ void PreferencesDialog::create_shortcuts_page()
     auto title_other = create_item_title(_L("Other"), page, _L("Other"));
     auto item_other  = create_item_checkbox(_L("Mouse wheel reverses when zooming"), page, _L("Mouse wheel reverses when zooming"), 50, "mouse_wheel");
 
+    auto title_slice_info = create_item_title(_L("Slice Info HTTP"), page, _L("URL to send slice info (time, material, dimensions)"));
+    wxBoxSizer* sizer_url = new wxBoxSizer(wxHORIZONTAL);
+    sizer_url->Add(0, 0, 0, wxEXPAND | wxLEFT, 23);
+    auto url_title = new wxStaticText(page, wxID_ANY, _L("Slice info URL"));
+    url_title->SetForegroundColour(DESIGN_GRAY900_COLOR);
+    url_title->SetFont(::Label::Body_13);
+    url_title->SetToolTip(_L("HTTP URL to POST slice info when clicking Send button"));
+    sizer_url->Add(url_title, 0, wxALIGN_CENTER_VERTICAL | wxALL, 3);
+    auto url_input = new ::TextInput(page, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(280), -1), wxTE_PROCESS_ENTER);
+    url_input->GetTextCtrl()->SetValue(from_u8(app_config->get("slice_info_http_url")));
+    url_input->GetTextCtrl()->Bind(wxEVT_TEXT_ENTER, [this, url_input](wxCommandEvent&) {
+        app_config->set("slice_info_http_url", into_u8(url_input->GetTextCtrl()->GetValue()));
+        app_config->save();
+    });
+    url_input->GetTextCtrl()->Bind(wxEVT_KILL_FOCUS, [this, url_input](wxFocusEvent& e) {
+        app_config->set("slice_info_http_url", into_u8(url_input->GetTextCtrl()->GetValue()));
+        app_config->save();
+        e.Skip();
+    });
+    sizer_url->Add(url_input, 0, wxALIGN_CENTER_VERTICAL, 0);
+
     sizer_page->Add(title_view_control, 0, wxTOP, 26);
     sizer_page->Add(item_rotate_view, 0, wxTOP, 8);
     sizer_page->Add(item_move_view, 0, wxTOP, 8);
@@ -1613,6 +1634,8 @@ void PreferencesDialog::create_shortcuts_page()
     // sizer_page->Add(item_precise_control, 0, wxTOP, 0);
     sizer_page->Add(title_other, 0, wxTOP, 20);
     sizer_page->Add(item_other, 0, wxTOP, 5);
+    sizer_page->Add(title_slice_info, 0, wxTOP, 20);
+    sizer_page->Add(sizer_url, 0, wxTOP, 5);
 
     page->SetSizer(sizer_page);
     page->Layout();
